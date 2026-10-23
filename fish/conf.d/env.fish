@@ -51,7 +51,9 @@ function fenv -d "Run bash scripts and import variables modified by them"
     end
 end
 
-fenv "source ~/.profile"
+if test -f ~/.profile
+    fenv "source ~/.profile"
+end
 
 set -gx no_proxy "$no_proxy,127.0.0.1,localhost"
 if command -q sccache
