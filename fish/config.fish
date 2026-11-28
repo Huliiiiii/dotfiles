@@ -1,5 +1,6 @@
 if status is-interactive; and test "$hostname" = pca-workstation; and test -n "$REX_BLOCK"
     set -gx REX_REMOTE 1
+    set -q fish_color_host_remote; and set -g fish_color_host $fish_color_host_remote
 end
 
 set -x COLORTERM truecolor
