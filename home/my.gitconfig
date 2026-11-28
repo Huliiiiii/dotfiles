@@ -17,6 +17,8 @@
 	conflictStyle = "diff3"
 [diff]
 	algorithm = histogram
+	colorMoved = dimmed-zebra
+	colorMovedWS = allow-indentation-change
 	external = difft
 [include]
 	path = ~/.config/delta/catppuccin.gitconfig

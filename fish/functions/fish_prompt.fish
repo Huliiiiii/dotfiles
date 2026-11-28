@@ -16,7 +16,7 @@ function fish_prompt --description 'Write out the prompt'
         end
         set suffix '#'
         set login_str (prompt_login)' '
-    else if set -q SSH_TTY; or set -q SSH_CONNECTION; or set -q SSH_CLIENT
+    else if set -q SSH_TTY; or set -q SSH_CONNECTION; or set -q SSH_CLIENT; or test "$REX_REMOTE" = 1
         set login_str (prompt_login)' '
     end
 

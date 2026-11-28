@@ -1,5 +1,5 @@
-if status is-interactive
-    # Commands to run in interactive sessions can go here
+if status is-interactive; and test "$hostname" = pca-workstation; and test -n "$REX_BLOCK"
+    set -gx REX_REMOTE 1
 end
 
 set -x COLORTERM truecolor
