@@ -213,9 +213,30 @@
         modules = commonModules ++ [
           inputs.zed-extensions.homeManagerModules.default
           (
-            { config, pkgs, ... }:
+            {
+              config,
+              lib,
+              pkgs,
+              ...
+            }:
             let
-              noProxy = "127.0.0.1,localhost,::1";
+              proxyExports = ''
+                export HTTP_PROXY="http://127.0.0.1:7891"
+                export HTTPS_PROXY="$HTTP_PROXY"
+                export http_proxy="$HTTP_PROXY"
+                export https_proxy="$HTTPS_PROXY"
+
+                export NO_PROXY="127.0.0.1,localhost,::1"
+                export no_proxy="$NO_PROXY"
+              '';
+              runnerPath = [
+                "${config.home.homeDirectory}/.local/bin"
+                "${config.home.homeDirectory}/.local/share/pnpm"
+                "${config.home.homeDirectory}/.cargo/bin"
+                "${config.home.homeDirectory}/.nix-profile/bin"
+                "/run/wrappers/bin"
+                "/run/current-system/sw/bin"
+              ];
               zedDelta = inputs.delta-ai.packages.${pkgs.stdenv.hostPlatform.system}.default;
               zedExtensions =
                 inputs.zed-extensions.legacyPackages.${pkgs.stdenv.hostPlatform.system}.zed-extensions;
@@ -276,14 +297,7 @@
                 text = ''
                   #!${pkgs.runtimeShell}
 
-                  export HTTP_PROXY="http://127.0.0.1:7891"
-                  export HTTPS_PROXY="http://127.0.0.1:7891"
-                  export http_proxy="$HTTP_PROXY"
-                  export https_proxy="$HTTPS_PROXY"
-
-                  export NO_PROXY="${noProxy}"
-                  export no_proxy="$NO_PROXY"
-
+                  ${proxyExports}
                   exec ${config.programs.codex.package}/bin/codex "$@"
                 '';
               };
@@ -293,14 +307,7 @@
                 text = ''
                   #!${pkgs.runtimeShell}
 
-                  export HTTP_PROXY="http://127.0.0.1:7891"
-                  export HTTPS_PROXY="$HTTP_PROXY"
-                  export http_proxy="$HTTP_PROXY"
-                  export https_proxy="$HTTPS_PROXY"
-
-                  export NO_PROXY="${noProxy}"
-                  export no_proxy="$NO_PROXY"
-
+                  ${proxyExports}
                   exec ${zedDelta}/bin/delta "$@"
                 '';
               };
@@ -311,9 +318,7 @@
                 };
                 Service = {
                   ExecStart = "${config.home.homeDirectory}/.local/bin/delta-ai runner serve --name pca";
-                  Environment = [
-                    "PATH=${config.home.homeDirectory}/.local/bin:${config.home.homeDirectory}/.local/share/pnpm:${config.home.homeDirectory}/.cargo/bin:${config.home.homeDirectory}/.nix-profile/bin:/run/wrappers/bin:/run/current-system/sw/bin"
-                  ];
+                  Environment = [ "PATH=${lib.concatStringsSep ":" runnerPath}" ];
                   Restart = "on-failure";
                   RestartSec = 30;
                 };
