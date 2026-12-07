@@ -1,0 +1,4 @@
+interface:
+  display_name: "TypeScript Forbidden Patterns"
+  short_description: "Enforce forbidden TypeScript patterns"
+  default_prompt: "Use $typescript-forbidden-patterns while writing or reviewing this TypeScript code."

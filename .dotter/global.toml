@@ -1,8 +1,7 @@
 [helpers]
 
 [default]
-depends = [
-]
+depends = [ "agents" ]
 
 [default.files]
 bottom = "~/.config/bottom"
@@ -23,6 +22,10 @@ depends = [  ]
 niri   = "~/.config/niri"
 ghostty = "~/.config/ghostty"
 fuzzel = "~/.config/fuzzel"
+
+[agents.files]
+"agents/.agents/skills" = { target = "~/.agents/skills", type = "symbolic", recurse = false }
+"agents/AGENTS.md"      = { target = "~/.codex/AGENTS.md", type = "symbolic" }
 
 [settings]
 default_target_type = "automatic"

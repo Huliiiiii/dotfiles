@@ -1,0 +1,4 @@
+interface:
+  display_name: "Writing Guide"
+  short_description: "通用写作指导：按读者任务取舍信息，适用于撰写、改写和审查。"
+  default_prompt: "使用 $writing-guide 指导我撰写、改写或审查文字，按读者任务取舍信息。"

@@ -7,21 +7,11 @@
       url = "github:nix-community/home-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    skills-catalog = {
-      url = "path:./skills";
-      inputs.home-manager.follows = "home-manager";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     fenix = {
       url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     llm-agents.url = "github:numtide/llm-agents.nix";
-    kero-release = {
-      url = "file+https://api.github.com/repos/egoist/kero/releases/latest";
-      flake = false;
-    };
-    tombi.url = "github:tombi-toml/tombi";
     wakatime-ls = {
       url = "github:mrnossiom/wakatime-ls";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -35,8 +25,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.systems.url = "github:nix-systems/x86_64-linux";
     };
-    hunk = {
-      url = "path:./modules/hunk";
+    delta-ai = {
+      url = "github:zed-industries/delta-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
     zed-extensions.url = "github:DuskSystems/nix-zed-extensions";
@@ -53,7 +43,6 @@
 
         system = "x86_64-linux";
         overlays = [
-          # inputs.yazi.overlays.default
           inputs.fenix.overlays.default
           inputs.helix-flake.overlays.default
           inputs.llm-agents.overlays.shared-nixpkgs
@@ -61,57 +50,12 @@
             _: prev:
             let
               getPkg = src: name: src.packages.${prev.stdenv.hostPlatform.system}.${name};
-              getPkgs = src: src.packages.${prev.stdenv.hostPlatform.system};
             in
             {
               codex = prev.llm-agents.codex;
               opencode = prev.llm-agents.opencode;
               codex-acp = prev.llm-agents.codex-acp;
-              kero =
-                let
-                  release = builtins.fromJSON (builtins.readFile inputs.kero-release);
-                  version = prev.lib.removePrefix "v" release.tag_name;
-                  asset =
-                    prev.lib.findSingle (asset: asset.name == "kero-server-${version}-linux-amd64.tar.gz")
-                      (throw "Kero release has no Linux amd64 server archive")
-                      (throw "Kero release has multiple Linux amd64 server archives")
-                      release.assets;
-                in
-                prev.stdenvNoCC.mkDerivation {
-                  pname = "kero";
-                  inherit version;
-                  src = prev.fetchurl {
-                    url = asset.browser_download_url;
-                    sha256 = prev.lib.removePrefix "sha256:" asset.digest;
-                  };
-                  nativeBuildInputs = [ prev.autoPatchelfHook ];
-                  sourceRoot = ".";
-                  dontConfigure = true;
-                  dontBuild = true;
-                  installPhase = ''
-                    runHook preInstall
-                    install -Dm755 kero $out/lib/kero/kero
-                    install -Dm755 libghostty-vt.so $out/lib/kero/libghostty-vt.so
-                    mkdir -p $out/bin
-                    ln -s $out/lib/kero/kero $out/bin/kero
-                    runHook postInstall
-                  '';
-                  # Ghostty is loaded at runtime rather than linked into kero.
-                  postFixup = ''
-                    patchelf --add-rpath $out/lib/kero $out/lib/kero/kero
-                  '';
-                  meta = {
-                    description = "Kero terminal sessions server";
-                    homepage = "https://github.com/egoist/kero";
-                    license = prev.lib.licenses.mit;
-                    platforms = [ "x86_64-linux" ];
-                    mainProgram = "kero";
-                  };
-                };
-              hunk = getPkg inputs.hunk "default";
               wakatime-ls = getPkg inputs.wakatime-ls "default";
-              # tombi = getPkg inputs.tombi "default";
-              tsutsumi = getPkgs inputs.tsutsumi;
               helix =
                 (inputs.helix-flake.packages.${pkgs.stdenv.hostPlatform.system}.default.override {
                   grammarOverlays = [
@@ -219,29 +163,44 @@
         ty
         ruff
       ];
-      desktopPkgs = with pkgs; [
-      ];
 
       defaultPkgs = baseTools ++ buildTools ++ baseLs ++ llmTools;
+      singBoxModule = { pkgs, ... }: {
+        systemd.user.services.sing-box = {
+          Unit = {
+            Description = "sing-box proxy";
+            After = [ "network.target" ];
+          };
+
+          Service = {
+            ExecStart = "${pkgs.sing-box}/bin/sing-box run -c %h/.config/sing-box/config.json";
+            Restart = "always";
+          };
+          Install = {
+            WantedBy = [ "default.target" ];
+          };
+        };
+      };
+      commonModules = [
+        ./home.nix
+      ];
     in
     {
       homeConfigurations."huli@huli-panasonic" = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
-        modules = [
-          inputs.skills-catalog.homeManagerModules.default
-          ./home.nix
+        modules = commonModules ++ [
+          singBoxModule
           (_: {
             home.username = "huli";
             home.homeDirectory = "/home/huli";
-            home.packages = defaultPkgs ++ desktopPkgs;
+            home.packages = defaultPkgs;
           })
         ];
       };
       homeConfigurations."root@huli-panasonic" = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
-        modules = [
-          inputs.skills-catalog.homeManagerModules.default
-          ./home.nix
+        modules = commonModules ++ [
+          singBoxModule
           (_: {
             home.username = "root";
             home.homeDirectory = "/home/root";
@@ -251,13 +210,13 @@
       };
       homeConfigurations."Huliiiiii@pca-workstation" = home-manager.lib.homeManagerConfiguration {
         inherit pkgs;
-        modules = [
-          inputs.skills-catalog.homeManagerModules.default
-          ./home.nix
+        modules = commonModules ++ [
           inputs.zed-extensions.homeManagerModules.default
           (
-            { pkgs, ... }:
+            { config, pkgs, ... }:
             let
+              noProxy = "127.0.0.1,localhost,::1";
+              zedDelta = inputs.delta-ai.packages.${pkgs.stdenv.hostPlatform.system}.default;
               zedExtensions =
                 inputs.zed-extensions.legacyPackages.${pkgs.stdenv.hostPlatform.system}.zed-extensions;
             in
@@ -293,10 +252,73 @@
                   nethogs
                   yarn-berry_4
                   sing-box
-                ])
-                ++ [
-                  pkgs.hunk
-                ];
+                ]);
+              systemd.user.services."cachix-watch-store-huliiiiii" = {
+                Unit = {
+                  Description = "Cachix watch-store (huliiiiii)";
+                  Wants = [ "network-online.target" ];
+                  After = [ "network-online.target" ];
+                };
+
+                Service = {
+                  ExecStart = "${pkgs.cachix}/bin/cachix watch-store huliiiiii";
+                  Restart = "always";
+                  RestartSec = 2;
+                };
+
+                Install = {
+                  WantedBy = [ "default.target" ];
+                };
+              };
+              home.file.".local/bin/codex" = {
+                executable = true;
+
+                text = ''
+                  #!${pkgs.runtimeShell}
+
+                  export HTTP_PROXY="http://127.0.0.1:7891"
+                  export HTTPS_PROXY="http://127.0.0.1:7891"
+                  export http_proxy="$HTTP_PROXY"
+                  export https_proxy="$HTTPS_PROXY"
+
+                  export NO_PROXY="${noProxy}"
+                  export no_proxy="$NO_PROXY"
+
+                  exec ${config.programs.codex.package}/bin/codex "$@"
+                '';
+              };
+              home.file.".local/bin/delta-ai" = {
+                executable = true;
+
+                text = ''
+                  #!${pkgs.runtimeShell}
+
+                  export HTTP_PROXY="http://127.0.0.1:7891"
+                  export HTTPS_PROXY="$HTTP_PROXY"
+                  export http_proxy="$HTTP_PROXY"
+                  export https_proxy="$HTTPS_PROXY"
+
+                  export NO_PROXY="${noProxy}"
+                  export no_proxy="$NO_PROXY"
+
+                  exec ${zedDelta}/bin/delta "$@"
+                '';
+              };
+              xdg.configFile."systemd/user/delta-ai-runner.service".force = true;
+              systemd.user.services.delta-ai-runner = {
+                Unit = {
+                  Description = "Delta personal runner";
+                };
+                Service = {
+                  ExecStart = "${config.home.homeDirectory}/.local/bin/delta-ai runner serve --name pca";
+                  Environment = [
+                    "PATH=${config.home.homeDirectory}/.local/bin:${config.home.homeDirectory}/.local/share/pnpm:${config.home.homeDirectory}/.cargo/bin:${config.home.homeDirectory}/.nix-profile/bin:/run/wrappers/bin:/run/current-system/sw/bin"
+                  ];
+                  Restart = "on-failure";
+                  RestartSec = 30;
+                };
+                Install.WantedBy = [ "default.target" ];
+              };
               programs.zed-editor-extensions = {
                 enable = true;
                 packages = with zedExtensions; [
