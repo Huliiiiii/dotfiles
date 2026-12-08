@@ -24,7 +24,7 @@ ghostty = "~/.config/ghostty"
 fuzzel = "~/.config/fuzzel"
 
 [agents.files]
-"agents/.agents/skills" = { target = "~/.agents/skills", type = "symbolic", recurse = false }
+"agents/skills" = { target = "~/.agents/skills", type = "symbolic", recurse = false }
 "agents/AGENTS.md"      = { target = "~/.codex/AGENTS.md", type = "symbolic" }
 
 [settings]
