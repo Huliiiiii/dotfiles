@@ -703,6 +703,13 @@ Python 例句的 `which` 从句补充作者信息，删去后主句仍然在描�
 
 条件句中的 `then` 标出结果从哪里开始。介绍预备知识时，`assumes that` 标出假定条件的起点，读者可以直接读到文档预期他们掌握什么。`and then` 表明运行应用是启动分析器之后的动作。`of` 让数量词所限定的集合更容易辨认。这些词在有助于辨认句法关系时保留。
 
+主句已经交代适用范围时，如果读者仍可能合理地把某项排除在外，用 `, including …` 明确它也适用。读者从主句就能确定该项适用时，省去这项补充。涉及多项时，逐项判断省略后读者能否确定它也在范围内。
+
+- 推荐　`All matters arising under this agreement, including tort claims, are governed by New York law.`
+- 不推荐　`All ground support equipment designs shall comply with the requirements of KSC-DE-512-SM, including designs of fluid systems.`
+
+第一句用 `including tort claims` 消除侵权请求是否属于协议项下事项的疑问，明确纽约州法律也适用于此类请求。第二句的 `all ground support equipment designs` 已涵盖流体系统设计，删去 `including designs of fluid systems` 后，合规要求的适用范围仍然清楚。
+
 #### 区分分词的作用
 
 以 `-ing` 结尾的词可能是动词、形容词或名词。以 `-ed` 结尾的词可能是修饰语，也可能是动词短语的一部分。词性或修饰范围可能被误判时，调整句子结构或补上能标明其作用的词。
