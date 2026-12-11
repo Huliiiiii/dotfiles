@@ -43,8 +43,8 @@
       "sourceType": "github"
     },
     "ask-emil": {
-      "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
-      "computedHash": "bd3ff9aa4a82f760b71fff781660c6f5bb80ea43b1631cbe0f2696e30e0122f3",
+      "commit": "1251a9da920a3bb161f5210fa812c0d5e3405712",
+      "computedHash": "01d7a63e33d35a54022d48bc59b6b8eab297cf5d84c0024c450e6ae851968695",
       "skillPath": "skills/ask-emil/SKILL.md",
       "source": "emilkowalski/skills",
       "sourceType": "github"
@@ -57,8 +57,8 @@
       "sourceType": "github"
     },
     "better-accessibility": {
-      "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
-      "computedHash": "1da0d428695e5bc317101ee09624fea07d56a72db6ca9eee9fe166b57de6c52d",
+      "commit": "185cb53a3035d48212cb9b553770400c89e249f3",
+      "computedHash": "c2f6d042f6cef541f943151379602fa8dd99ee8ced785f170be257118d13dc47",
       "skillPath": "skills/better-accessibility/SKILL.md",
       "source": "jakubkrehel/skills",
       "sourceType": "github"
@@ -113,8 +113,8 @@
       "sourceType": "github"
     },
     "break": {
-      "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
-      "computedHash": "041fe26ec8552f3e9114fd21a006a91cc82f30fb7561694ab12601c0a8b42cc9",
+      "commit": "185cb53a3035d48212cb9b553770400c89e249f3",
+      "computedHash": "5b271c038fba2d4915c2fe0cf7d2922448f8a48c355b167072eb57fa54aec61c",
       "skillPath": "skills/break/SKILL.md",
       "source": "jakubkrehel/skills",
       "sourceType": "github"
@@ -256,6 +256,13 @@
       "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
       "computedHash": "9e37b7199cbb585cf6019cd66ee4dfa4abcf5ce27948fe0ccdcc98ca3705fa38",
       "skillPath": "skills/variant/SKILL.md",
+      "source": "jakubkrehel/skills",
+      "sourceType": "github"
+    },
+    "viewport-audit": {
+      "commit": "185cb53a3035d48212cb9b553770400c89e249f3",
+      "computedHash": "7d599e8c3367915f4d2f4dd3a0ec28126a4208ddffdba8f562c54c8581965779",
+      "skillPath": "skills/viewport-audit/SKILL.md",
       "source": "jakubkrehel/skills",
       "sourceType": "github"
     },
