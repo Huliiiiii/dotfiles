@@ -55,7 +55,13 @@ if test -f ~/.profile
     fenv "source ~/.profile"
 end
 
-set -gx no_proxy "$no_proxy,127.0.0.1,localhost"
+set -l proxy_bypass 127.0.0.1 localhost ::1
+for host in (string split -n , -- "$no_proxy" "$NO_PROXY")
+    contains -- $host $proxy_bypass; or set -a proxy_bypass $host
+end
+set -gx NO_PROXY (string join , $proxy_bypass)
+set -gx no_proxy "$NO_PROXY"
+
 if command -q sccache
     set -gx RUSTC_WRAPPER (which sccache)
 end

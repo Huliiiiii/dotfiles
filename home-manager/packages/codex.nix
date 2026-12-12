@@ -3,7 +3,6 @@
   stdenv,
   fetchurl,
   jq,
-  makeWrapper,
   patchelf,
 }:
 
@@ -17,7 +16,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [
     jq
-    makeWrapper
     patchelf
   ];
   dontUnpack = true;
@@ -29,16 +27,15 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     package="$out/libexec/codex"
     mkdir -p "$package" "$out/bin"
     tar -xzf "$src" -C "$package"
+    voiceHost=codex-resources/voice/bin/codex-voice-host
     patchelf --set-interpreter "${stdenv.cc.bintools.dynamicLinker}" \
-      "$package/codex-resources/voice/bin/codex-voice-host"
+      "$package/$voiceHost"
+    voiceHash=$(sha256sum "$package/$voiceHost" | cut -d ' ' -f 1)
+    jq --arg path "$voiceHost" --arg hash "$voiceHash" '.sha256[$path] = $hash' \
+      "$package/codex-resources/voice/manifest.json" > manifest.json
+    mv manifest.json "$package/codex-resources/voice/manifest.json"
 
-    # Keep daemon copies of this package off the standalone update channel.
-    jq --arg version "$version+nix" '.version = $version' \
-      "$package/codex-package.json" > codex-package.json
-    mv codex-package.json "$package/codex-package.json"
-
-    makeWrapper "$package/bin/codex" "$out/bin/codex" \
-      --add-flags "-c check_for_update_on_startup=false"
+    ln -s ../libexec/codex/bin/codex "$out/bin/codex"
     ln -s ../libexec/codex/bin/codex-code-mode-host "$out/bin/codex-code-mode-host"
 
     runHook postInstall

@@ -222,22 +222,6 @@
         "type": "github"
       }
     },
-    "nixpkgs_3": {
-      "locked": {
-        "lastModified": 1796087880,
-        "narHash": "sha256-P2MPChVGraSc3Lt8RCUpTwu07reSinLxqmVV/rzq2io=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "c555305170f8bdcc9d420912c04cdf3d6d61d08c",
-        "type": "github"
-      },
-      "original": {
-        "owner": "NixOS",
-        "ref": "nixos-unstable",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
     "root": {
       "inputs": {
         "delta-ai": "delta-ai",
@@ -247,8 +231,7 @@
         "llm-agents": "llm-agents",
         "nixpkgs": "nixpkgs_2",
         "steel": "steel",
-        "wakatime-ls": "wakatime-ls",
-        "zed-extensions": "zed-extensions"
+        "wakatime-ls": "wakatime-ls"
       }
     },
     "rust-analyzer-src": {
@@ -302,27 +285,6 @@
         "owner": "oxalica",
         "repo": "rust-overlay",
         "rev": "0070500a3d72ade21323092e7bdd7125c5268482",
-        "type": "github"
-      },
-      "original": {
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "type": "github"
-      }
-    },
-    "rust-overlay_3": {
-      "inputs": {
-        "nixpkgs": [
-          "zed-extensions",
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796256626,
-        "narHash": "sha256-/L4uvDrichl8boKZs0QaqdlSAeOezITK6Mhj8bAicAE=",
-        "owner": "oxalica",
-        "repo": "rust-overlay",
-        "rev": "65e6dc6424233dc80372f78d01e284978058c139",
         "type": "github"
       },
       "original": {
@@ -424,25 +386,6 @@
       "original": {
         "owner": "mrnossiom",
         "repo": "wakatime-ls",
-        "type": "github"
-      }
-    },
-    "zed-extensions": {
-      "inputs": {
-        "nixpkgs": "nixpkgs_3",
-        "rust-overlay": "rust-overlay_3"
-      },
-      "locked": {
-        "lastModified": 1796470377,
-        "narHash": "sha256-h6K6OW9odRtTEHyb1P4GGKsoHp0yY+8XFaLd3C4Hb90=",
-        "owner": "DuskSystems",
-        "repo": "nix-zed-extensions",
-        "rev": "32545a259f5428f7c4a73d65482a4082f72f9944",
-        "type": "github"
-      },
-      "original": {
-        "owner": "DuskSystems",
-        "repo": "nix-zed-extensions",
         "type": "github"
       }
     }

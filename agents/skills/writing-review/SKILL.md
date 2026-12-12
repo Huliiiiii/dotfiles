@@ -9,7 +9,7 @@ description: 在任务完成后、最终交付前委派独立子 Agent，依据 
 
 ## 委派与交接
 
-审查者固定使用 `gpt-6.1-sol medium`，按 `task-workflow` 的[跨应用执行](../task-workflow/SKILL.md#跨应用执行)、[任务路由](../task-workflow/references/routing.md)、[Agent 选择](../task-workflow/references/selection.md)和 [subagent 共用职责](../task-workflow/references/subagent.md)交接和执行。
+root 按 [task-workflow](../task-workflow/SKILL.md) 交接，审查者固定使用 `gpt-6.1-sol medium`，按[子 agent 共用规则](../task-workflow/references/subagent.md)和[审查者职责](../task-workflow/references/roles/reviewer.md)执行。
 交接时请审查者读取本 Skill 和 [`writing-guide`](../writing-guide/SKILL.md)。
 审查者只读，负责文字以及完成声明与现有证据的一致性。root 负责结果验收，并安排核实影响结论的技术事实。
 
@@ -31,5 +31,5 @@ description: 在任务完成后、最终交付前委派独立子 Agent，依据 
 
 ## 修正与复审
 
-root 等待审查结果，按 `task-workflow` 的[修正与交付](../task-workflow/references/execution.md#修正与交付)核实问题、安排修正并完成交付。
+root 等待审查结果，按 `task-workflow` 的[修正与交付](../task-workflow/SKILL.md#修正与交付)核实问题、安排修正并完成交付。
 新增信息或修改影响原文字审查结论，或暴露原证据未覆盖的具体风险时，只复查受影响的文字。前次对同一稿件的判断能缩小检查范围时，续派原审查者并交接变化和未关闭的问题。其余情况由新的审查者复审。
