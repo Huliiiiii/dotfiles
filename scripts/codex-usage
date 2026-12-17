@@ -1,0 +1,343 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.14"
+# dependencies = []
+# ///
+"""Summarize local Codex response usage, including archived rollouts."""
+
+import argparse
+import json
+import os
+import re
+import sys
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from compression import zstd
+
+# Standard credits per million uncached input, cached input and output tokens.
+# https://help.openai.com/en/articles/12642688 (2026-12-17)
+RATES = {
+    "gpt-6.3-astra": (200, 10, 1000),
+    "gpt-6.2-astra": (200, 10, 1000),
+    "gpt-6.2-sol": (50, 2.5, 250),
+    "gpt-6.1-sol": (50, 2.5, 250),
+    "gpt-6.1-terra": (25, 1.25, 125),
+    "gpt-6-astra": (250, 25, 1250),
+    "gpt-6-sol": (50, 5, 250),
+    "gpt-6-luna": (2.5, 0.25, 12.5),
+    "gpt-5.6-sol": (125, 12.5, 750),
+    "gpt-5.6-terra": (50, 5, 300),
+    "gpt-5.6-luna": (5, 0.5, 30),
+    "gpt-5.3-codex": (43.75, 4.375, 350),
+    "gpt-5.2": (43.75, 4.375, 350),
+}
+
+ROLE = re.compile(r"roles/(coder|scout|researcher|reviewer|oracle|runner|writer|operator)\b")
+DIMENSIONS = (
+    "role",
+    "model",
+    "effort",
+    "parent_role",
+    "parent_thread_id",
+    "session_id",
+    "thread_id",
+    "root_turn_id",
+    "turn_id",
+)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Credits use Standard rates for known models only. Included plan usage and actual charges are unknown. "
+        "Child roles are inferred from the role guides loaded by each thread.",
+    )
+    parser.add_argument("--codex-home", type=Path, default=os.getenv("CODEX_HOME", "~/.codex"))
+    parser.add_argument(
+        "--timezone", default="Asia/Hong_Kong", help="IANA time zone (default: Asia/Hong_Kong)"
+    )
+    dates = parser.add_mutually_exclusive_group()
+    dates.add_argument("--today", action="store_true", help="current calendar day (default)")
+    dates.add_argument(
+        "--start", type=datetime.fromisoformat, help="inclusive ISO date or datetime"
+    )
+    parser.add_argument(
+        "--end",
+        type=datetime.fromisoformat,
+        help="exclusive ISO date or datetime (default: next midnight after start date)",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--reuse",
+        action="store_true",
+        help="count distinct root turns per child thread and follow-ups within each root turn",
+    )
+    mode.add_argument(
+        "--delegation", action="store_true", help="child usage by direct parent and child role"
+    )
+    parser.add_argument(
+        "--group-by",
+        nargs="+",
+        choices=DIMENSIONS,
+        metavar="FIELD",
+        help="group usage by one or more fields: " + ", ".join(DIMENSIONS),
+    )
+    parser.add_argument("--json", action="store_true", help="print machine-readable results")
+    args = parser.parse_args()
+    if args.reuse and args.group_by:
+        parser.error("--reuse groups results by role and does not support --group-by")
+    if args.end and not args.start:
+        parser.error("--end requires --start")
+    try:
+        zone = ZoneInfo(args.timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        parser.error(f"unknown time zone: {args.timezone}")
+
+    def local(value):
+        return value.astimezone(zone) if value.tzinfo else value.replace(tzinfo=zone)
+
+    args.start = (
+        local(args.start)
+        if args.start
+        else datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    )
+    args.end = (
+        local(args.end)
+        if args.end
+        else args.start.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    )
+    if args.start.timestamp() >= args.end.timestamp():
+        parser.error("--end must be later than --start")
+    return args
+
+
+def raise_error(error):
+    raise error
+
+
+def rollouts(home, start):
+    roots = [home / name for name in ("sessions", "archived_sessions") if (home / name).is_dir()]
+    if not roots:
+        raise FileNotFoundError(f"no sessions or archived_sessions under {home}")
+    for root in roots:
+        for directory, _, names in root.walk(on_error=raise_error):
+            for name in names:
+                if not name.endswith((".jsonl", ".jsonl.zst")):
+                    continue
+                path = directory / name
+                # An old thread can be resumed today. Only skip files last written before the window.
+                if path.stat().st_mtime >= start:
+                    yield path
+
+
+def read_rollout(path, start, end, warnings):
+    meta = None
+    role = None
+    efforts = {}
+    records = []
+    has_token_count = False
+    opener = zstd.open if path.suffix == ".zst" else open
+    with opener(path, "rb") as stream:
+        for line in stream:
+            try:
+                event = json.loads(line)
+            except json.JSONDecodeError:
+                warnings["malformed lines"] += 1
+                continue
+            payload = event["payload"]
+            match event["type"]:
+                case "session_meta" if meta is None:
+                    meta = payload
+                    if datetime.fromisoformat(event["timestamp"]).timestamp() >= end:
+                        return
+                case "turn_context":
+                    efforts[payload.get("turn_id")] = payload.get("effort") or "unknown"
+                case "response_item" if (
+                    payload.get("type") == "custom_tool_call" and payload.get("name") == "exec"
+                ):
+                    command = payload["input"]
+                    if not role and (match := ROLE.search(command)):
+                        role = match[1]
+                        # Code reviewers sometimes load the writing guides too.
+                        if (
+                            role == "reviewer"
+                            and "writing-review" in command
+                            and "software-engineering" not in command
+                        ):
+                            role = "writing-review"
+                case "token_usage_record":
+                    timestamp = datetime.fromisoformat(event["timestamp"]).timestamp()
+                    if start <= timestamp < end:
+                        # Only usage is per response. The other counters are cumulative.
+                        payload.pop("turn_token_usage", None)
+                        payload.pop("thread_token_usage", None)
+                        records.append(payload)
+                case "event_msg" if (
+                    payload.get("type") == "token_count"
+                    and payload.get("info")
+                    and not has_token_count
+                ):
+                    has_token_count = (
+                        start <= datetime.fromisoformat(event["timestamp"]).timestamp() < end
+                    )
+    if not records:
+        if has_token_count:
+            warnings["files with only usage snapshots in this window (excluded)"] += 1
+        return
+    if not meta:
+        warnings["requests without session metadata"] += len(records)
+        return
+
+    source = meta.get("source")
+    subagent = source.get("subagent", {}) if isinstance(source, dict) else {}
+    spawn = subagent.get("thread_spawn", {})
+    parent = spawn.get("parent_thread_id")
+    if parent:
+        role = role or spawn.get("agent_role") or "unknown"
+    else:
+        role = "unknown" if subagent else "main"
+
+    for record in records:
+        if record["thread_id"] != meta["id"]:
+            warnings["inherited requests ignored"] += 1
+            continue
+        auto = subagent.get("other") == "guardian" or record["model"] == "codex-auto-review"
+        record["role"] = "auto-review" if auto else role
+        record["parent_thread_id"] = None if auto else parent
+        record["effort"] = efforts.get(record["turn_id"], "unknown")
+        yield record
+
+
+def summarize(records):
+    threads = defaultdict(set)
+    tokens = Counter(uncached=0, cached=0, output=0, total=0)
+    credits = 0
+    unpriced = 0
+    for record in records:
+        threads[record["thread_id"]].add((record["root_turn_id"], record["turn_id"]))
+        usage = record["usage"]
+        cached = usage["cached_input_tokens"]
+        uncached = usage["input_tokens"] - cached
+        output = usage["output_tokens"]
+        if min(uncached, cached, output) < 0 or uncached + cached + output != usage["total_tokens"]:
+            raise ValueError(f"inconsistent token counts in {record['response_id']}")
+        tokens.update(uncached=uncached, cached=cached, output=output, total=usage["total_tokens"])
+        model = record["model"]
+        if model in RATES:
+            input_rate, cached_rate, output_rate = RATES[model]
+            credits += uncached * input_rate + cached * cached_rate + output * output_rate
+        else:
+            unpriced += 1
+    return {
+        "threads": len(threads),
+        "turns": sum(map(len, threads.values())),
+        "requests": len(records),
+        **tokens,
+        "standard_credits": credits / 1_000_000 if len(records) > unpriced else None,
+        "unpriced": unpriced,
+    }
+
+
+def reuse(records):
+    roots = defaultdict(set)
+    turns = set()
+    for record in records:
+        thread = record["thread_id"]
+        root = record["root_turn_id"]
+        roots[thread].add(root)
+        turns.add((thread, root, record["turn_id"]))
+    counts = [len(ids) for ids in roots.values()]
+    return {
+        "threads": len(roots),
+        "turns": len(turns),
+        "thread_roots": sum(counts),
+        "multi_root_threads": sum(count > 1 for count in counts),
+        "extra_roots": sum(counts) - len(roots),
+        "extra_turns_within_root": len(turns) - sum(counts),
+        "max_roots": max(counts, default=0),
+    }
+
+
+def report(args):
+    warnings = Counter()
+    seen = set()
+    roles = {}
+    groups = defaultdict(list)
+    start, end = args.start.timestamp(), args.end.timestamp()
+    records = []
+    for path in rollouts(args.codex_home.expanduser(), start):
+        for record in read_rollout(path, start, end, warnings):
+            response = record.get("response_id")
+            if not response:
+                warnings["requests without response ID (not deduplicated)"] += 1
+            elif response in seen:
+                warnings["duplicate responses ignored"] += 1
+                continue
+            seen.add(response)
+            roles[record["thread_id"]] = record["role"]
+            if record["parent_thread_id"] or not (args.reuse or args.delegation):
+                records.append(record)
+
+    fields = args.group_by or (["parent_role", "role"] if args.delegation else ["role"])
+    for record in records:
+        parent = record["parent_thread_id"]
+        if parent:
+            fallback = "main" if parent == record.get("session_id") else "unknown"
+            record["parent_role"] = roles.get(parent, fallback)
+        groups[tuple(record.get(key) for key in fields)].append(record)
+
+    aggregate = reuse if args.reuse else summarize
+    rows = [{**dict(zip(fields, key)), **aggregate(group)} for key, group in groups.items()]
+    sort_key = "turns" if args.reuse else "standard_credits"
+    rows.sort(key=lambda row: row[sort_key] or 0, reverse=True)
+    return {
+        "start": args.start.isoformat(),
+        "end_exclusive": args.end.isoformat(),
+        "rows": rows,
+        "total": aggregate(records),
+        "warnings": warnings,
+    }
+
+
+def display(value):
+    if value is None:
+        return "-"
+    if isinstance(value, float):
+        return f"{value:.3f}"
+    return str(value)
+
+
+def main():
+    args = parse_args()
+    try:
+        result = report(args)
+    except (OSError, ValueError, KeyError, EOFError, zstd.ZstdError) as error:
+        sys.exit(f"Cannot summarize Codex usage: {error}")
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return
+
+    print(f"[{result['start']}, {result['end_exclusive']})")
+    rows = result["rows"]
+    if rows:
+        columns = list(rows[0])
+        rows.append({columns[0]: "TOTAL", **result["total"]})
+        table = [columns] + [[display(row.get(key, "")) for key in columns] for row in rows]
+        widths = [max(map(len, column)) for column in zip(*table)]
+        for line in table:
+            print("  ".join(value.rjust(width) for value, width in zip(line, widths)))
+        if not args.reuse:
+            print(
+                "Standard credits are estimates for priced requests only, independent of subscription allowances."
+            )
+    else:
+        print("No matching token_usage_record events.")
+    for warning, count in result["warnings"].items():
+        print(f"{warning}: {count}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,6 @@
 ---
 name: rust-conventions
-description:
-  Apply personal Rust conventions when writing or reviewing Rust code.
+description: Read this skill in full before writing, editing, or reviewing Rust code, including tests, short snippets, and suggested fixes in replies.
 metadata:
   short-description: Personal Rust conventions
 ---
@@ -18,12 +17,20 @@ metadata:
   Prefer `for x in xs` / `for x in &xs` / `for x in &mut xs`; only call
   `into_iter()` / `iter()` / `iter_mut()` when you need to pass or compose an
   iterator value.
-- Use `if` for conditional actions. Reserve `bool::then` and `bool::then_some`
-  for cases where the caller needs an optional value. For a negated condition
-  such as `(!confirmed).then(...)`, always use an explicit `if`/`else` that
-  shows which branch returns `Some` and which returns `None`.
-  `then_some(value)` evaluates its argument even when the condition is false;
-  use `then(|| compute())` for lazy evaluation.
+- Use `if` for conditional actions. Use `bool::then` or `bool::then_some` only
+  when a positive condition directly states when the value is present, as in
+  `enabled.then_some(value)`. `then_some(value)` evaluates its argument even
+  when the condition is false. Use `then(|| compute())` for lazy evaluation.
+  When the condition for `Some` requires negation, use `if`/`else` with the
+  original condition and put `None` first. Write
+  `if value.is_empty() { None } else { Some(value) }` instead of
+  `(!value.is_empty()).then_some(value)`.
+- Use `match` to distinguish cases by pattern. When only the guards decide
+  what to do within a case, write one arm for that case. Patterns that match
+  the same set of values describe the same case, regardless of which values
+  they bind or ignore. Inside the arm, use `if` for a conditional action and
+  `if ... else` for alternatives. Keep a guard when its failure must let
+  `match` try a different case.
 - Handle cases that skip an item or leave a function with `continue` or
   `return` before the main work. Use `let ... else` when that work needs the
   matched value. When choosing between two final results, prefer `if ... else`.

@@ -7,8 +7,9 @@ description:
 
 # Web Design
 
-If working within an existing website or design system, preserve the established
-patterns, structure, and visual language.
+Before designing for an existing project, inspect representative pages and similar components.
+Match the project's structure, typography, colors, spacing, visual hierarchy, and interaction states.
+Prefer existing design tokens, components, and layout patterns. Follow the same conventions in new styles unless the user requests a change, and limit that change to the agreed scope.
 
 - Use a card only when users need the framing to understand or interact with
   an item. Group related content with spacing, typography, or dividers when
@@ -44,6 +45,10 @@ patterns, structure, and visual language.
   labels or headings.
 - Performance: Treat loading time, interaction latency, and layout stability as
   design requirements.
+  Let containers or shared controls define common edges, spacing, baselines,
+  and sizes for their children. Where changing numbers could shift nearby
+  elements, reserve enough space for the expected range of formatted values
+  to keep alignment and spacing stable.
 - Use direct, respectful language. Name the action the control performs and
   explain prerequisites separately when users need help proceeding. Remove
   slogans, generic praise, and help text that repeats the label. Mention
