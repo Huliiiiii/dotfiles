@@ -11,9 +11,12 @@ metadata:
 - Within a module, keep each type definition adjacent to its directly related
   `impl` blocks. When several types share a file, organize them as repeated
   `type -> corresponding impls` groups.
-- Use `for` to traverse an iterable, `while` when a condition controls repetition,
-  and `while let` when each iteration depends on matching the next value. Use
-  `loop` when the natural exit is inside the body or the loop runs indefinitely.
+- When constructing a collection by independently transforming each input,
+  prefer `map` and `collect`, including for fallible conversions.
+  Use `for` to perform an action for each item.
+  Use `while` when a condition controls repetition and `while let` when each
+  iteration depends on matching the next value.
+  Use `loop` when the natural exit is inside the body or the loop runs indefinitely.
   Prefer `for x in xs` / `for x in &xs` / `for x in &mut xs`; only call
   `into_iter()` / `iter()` / `iter_mut()` when you need to pass or compose an
   iterator value.
@@ -34,8 +37,10 @@ metadata:
 - Handle cases that skip an item or leave a function with `continue` or
   `return` before the main work. Use `let ... else` when that work needs the
   matched value. When choosing between two final results, prefer `if ... else`.
-- Use `let x = { ... };` to scope construction-only temporary bindings. When a
-  guard must be released early, use an inner scope or `drop(guard)`.
+- When mutation is needed only to construct a value, confine it to a
+  block expression and bind the result immutably with `let x = { ... };`.
+  Keep construction-only temporary bindings inside the block.
+  When a guard must be released early, use an inner scope or `drop(guard)`.
 - Use shadowing for successive transformations of the same value or to make a
   binding immutable; use distinct names when both values are needed. Shadowing
   creates a new binding; the old value's drop timing follows ownership and drop
@@ -52,8 +57,6 @@ metadata:
 - Prefer borrowing when the callee can use a reference. Choose `as_str()`,
   `as_ref()`, or `as_deref()` to obtain the reference type required by the
   callee.
-- Prefer destructuring function and closure parameters when the body uses their
-  components and does not need the value as a whole.
 - For closures and `async` blocks, rely on capture inference, including inferred
   by-value capture; add `move` only when forcing by-value capture is necessary
   to satisfy ownership or lifetime requirements.
