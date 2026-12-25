@@ -36,12 +36,22 @@ removing details, choose a different focus and redraft them.
 When the user corrects the action, object, or scope, regenerate the messages
 from the corrected meaning.
 
-For each proposed commit, present multiple accurate, natural message options and
-mark the recommendation. Options may differ in wording, sentence structure, or a
-useful perspective while expressing the same main change. Explain only tradeoffs
-that help the user choose. Group options by commit and include scope details
-only when needed to understand, split, or authorize the changes. State shared
-branch and working-tree information once.
+State shared branch and working-tree information once. For multiple commits,
+give each commit a numbered heading that summarizes its change. For a single
+commit, you may omit the heading.
+
+Describe each commit's change in free-form prose before its table. Adapt the
+length and structure to the change. Include scope details only when needed to
+understand, split, or authorize the changes.
+
+For each commit, list three candidates in a two-column Markdown table.
+Put the option labels A, B, and C in the first column and the corresponding
+messages in inline code in the second. Clearly mark the recommended option
+and bold its label.
+
+Write accurate, natural alternatives that express the same main change.
+Vary the wording, sentence structure, or perspective. Explain only tradeoffs
+that help the user choose.
 
 If the user still needs to choose a commit message, list the options in
 the chat reply and wait for their selection. Do not use a question tool
