@@ -45,14 +45,13 @@
           inputs.fenix.overlays.default
           inputs.llm-agents.overlays.shared-nixpkgs
           (
-            final: prev:
+            _: prev:
             let
               getPkg = src: name: src.packages.${prev.stdenv.hostPlatform.system}.${name};
             in
             {
               codex = prev.callPackage ./packages/codex.nix { };
               opencode = prev.llm-agents.opencode;
-              codex-acp = prev.llm-agents.codex-acp.override { inherit (final) codex; };
               wakatime-ls = getPkg inputs.wakatime-ls "default";
               helix = import ./packages/helix.nix {
                 helix = getPkg inputs.helix-flake "default";

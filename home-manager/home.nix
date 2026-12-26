@@ -44,11 +44,14 @@
 
     # LLM tools
     codex
-    codex-acp
   ];
 
   home.stateVersion = "25.11";
-  home.sessionVariables.DISABLE_TELEMETRY = "1";
+  home.sessionVariables = {
+    SCCACHE_BASEDIRS_GIT_ROOT = "true";
+    SCCACHE_ALLOW_INCREMENTAL = "1";
+    DISABLE_TELEMETRY = "1";
+  };
   programs.home-manager.enable = true;
   programs.direnv = {
     enable = true;
