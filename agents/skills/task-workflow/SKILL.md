@@ -80,7 +80,7 @@ root 根据交付成果和关键证据判断任务是否达到验收要求。
 
 默认 `gpt-6.3-astra xhigh`。
 
-仅在难题需要独立分析才能可靠判断时调用。一般调查、比较和判断由执行者或其他匹配角色完成。
+oracle 按[任务分工](references/subagent.md#任务分工)负责设计。设计以外的问题，仅在需要独立分析才能可靠判断时交给 oracle。
 挑战假设，分析架构、根因和取舍，指出设计漂移，给出建议、证据和未决问题。
 
 ### [reviewer](references/roles/reviewer.md)
