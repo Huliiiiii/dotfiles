@@ -2,7 +2,7 @@
 name: commit
 description:
   Review the target diff, propose commit messages, and create the selected Git
-  commits. Use when the user wants to commit changes; pushing and pull request
+  commits. Use when the user wants to commit changes. Pushing and pull request
   creation are separate operations.
 ---
 
@@ -29,12 +29,10 @@ only when they help explain those points.
 Follow repository rules, relevant commit history, and the user's confirmed
 terminology for language, granularity, format, and wording.
 
-When the user says the options focus too much on details, revisit the goal
-of the commit and reconsider which action and object best express the overall
-change. If the revised options still focus on the same narrow aspect after
-removing details, choose a different focus and redraft them.
-When the user corrects the action, object, or scope, regenerate the messages
-from the corrected meaning.
+Use feedback to reassess the intended action, object, scope, and level of detail.
+If the candidates describe only part of the change, revise the focus to capture
+the whole change. Preserve confirmed choices and regenerate the candidates from
+the corrected meaning.
 
 State shared branch and working-tree information once. For multiple commits,
 give each commit a numbered heading that summarizes its change. For a single

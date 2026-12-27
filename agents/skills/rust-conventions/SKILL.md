@@ -8,6 +8,8 @@ metadata:
 - Match the project's existing module file layout when adding or changing
   modules, following its established convention for `foo.rs` with a `foo/`
   directory or `foo/mod.rs`.
+- Group out-of-line module declarations and their attributes at the top of
+  the parent file.
 - Within a module, keep each type definition adjacent to its directly related
   `impl` blocks. When several types share a file, organize them as repeated
   `type -> corresponding impls` groups.
@@ -20,20 +22,18 @@ metadata:
   Prefer `for x in xs` / `for x in &xs` / `for x in &mut xs`; only call
   `into_iter()` / `iter()` / `iter_mut()` when you need to pass or compose an
   iterator value.
-- Use `if` for conditional actions. Use `bool::then` or `bool::then_some` only
-  when a positive condition directly states when the value is present, as in
-  `enabled.then_some(value)`. `then_some(value)` evaluates its argument even
-  when the condition is false. Use `then(|| compute())` for lazy evaluation.
-  When the condition for `Some` requires negation, use `if`/`else` with the
-  original condition and put `None` first. Write
-  `if value.is_empty() { None } else { Some(value) }` instead of
-  `(!value.is_empty()).then_some(value)`.
-- Use `match` to distinguish cases by pattern. When only the guards decide
-  what to do within a case, write one arm for that case. Patterns that match
-  the same set of values describe the same case, regardless of which values
-  they bind or ignore. Inside the arm, use `if` for a conditional action and
-  `if ... else` for alternatives. Keep a guard when its failure must let
-  `match` try a different case.
+- Use `if` for conditional actions. When constructing an `Option`, use
+  `bool::then` or `bool::then_some` only if a positive condition directly states
+  when the value is present. If expressing that condition requires negation,
+  use `if ... else` with the original condition and put `None` first.
+  Choose `then` when the value must be evaluated only if the condition is true.
+  `then_some` evaluates its argument regardless of the condition.
+- Use `match` to distinguish cases by pattern. When the arms' patterns match
+  the same set of values and only their guards decide which action to take,
+  combine them into one arm, regardless of which values the patterns bind or ignore.
+  Inside the arm, use `if` for a conditional action and `if ... else` for
+  alternatives. Keep a guard when its failure must let `match` try a different
+  case.
 - Handle cases that skip an item or leave a function with `continue` or
   `return` before the main work. Use `let ... else` when that work needs the
   matched value. When choosing between two final results, prefer `if ... else`.
@@ -49,11 +49,12 @@ metadata:
   errors according to their domain semantics. Use opaque errors with context
   when production callers only propagate or display the cause. Provide specific
   types or fields when callers need distinct handling or structured diagnostics.
-- In `Option::expect` and `Result::expect`, state the condition or invariant
-  that should hold at the call site and explains why the value should be `Some`
-  or `Ok`, for example, `.expect("each registered route should have a handler")`.
-- When appropriate, encode domain invariants and execution semantics into types
-  (e.g., via newtypes or typestate).
+- In `Option::expect` and `Result::expect` messages, state the condition or
+  invariant that should hold at the call site and explain why it implies `Some`
+  or `Ok`.
+- When callers would otherwise need to maintain a value's validity or track
+  which operations its current state permits, prefer encoding those
+  constraints in types.
 - Prefer borrowing when the callee can use a reference. Choose `as_str()`,
   `as_ref()`, or `as_deref()` to obtain the reference type required by the
   callee.
