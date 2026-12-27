@@ -34,6 +34,10 @@ If the candidates describe only part of the change, revise the focus to capture
 the whole change. Preserve confirmed choices and regenerate the candidates from
 the corrected meaning.
 
+When the user needs to choose, present all commit message candidates together
+in the final reply of the turn and wait for their selection. Never include
+candidates in progress updates or use a question tool to request the choice.
+
 State shared branch and working-tree information once. For multiple commits,
 give each commit a numbered heading that summarizes its change. For a single
 commit, you may omit the heading.
@@ -51,9 +55,6 @@ Write accurate, natural alternatives that express the same main change.
 Vary the wording, sentence structure, or perspective. Explain only tradeoffs
 that help the user choose.
 
-If the user still needs to choose a commit message, list the options in
-the chat reply and wait for their selection. Do not use a question tool
-for commit messages.
 Obtain any missing commit authorization and reuse approved choices and scope.
 
 After authorization, create the commits and return their IDs and subjects.
