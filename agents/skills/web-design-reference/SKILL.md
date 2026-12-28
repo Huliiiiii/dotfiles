@@ -22,10 +22,17 @@ Prefer existing design tokens, components, and layout patterns. Follow the same 
   with editorial serif type and muted earth tones. Use a solid fill when it
   establishes the intended hierarchy as clearly as a gradient. Define colors
   with CSS variables.
-- Let layout and hierarchy explain relationships. Remove supporting elements
-  whose absence leaves meaning and interaction intact. Keep labels and
-  identifiers users need to navigate or refer to an item. Remove those that
-  repeat a heading or add only decoration.
+- Let layout and hierarchy explain how information relates. Group related
+  elements through proximity, alignment, and typography. Use spacing or
+  separate rows for fields that users scan independently. Label values
+  whose meaning would otherwise be unclear.
+- Do not use dots as separators between independent pieces of information,
+  whether typed, generated, or drawn. Apply this rule to new and revised
+  content even when other screens use dot separators. Use layout to show
+  how the items relate instead of substituting another decorative character.
+- Remove supporting elements whose absence leaves meaning and interaction
+  intact. Keep labels and identifiers users need to navigate or refer to
+  an item. Remove those that repeat a heading or add only decoration.
 - Use dense, organized layouts while keeping content readable and controls
   usable. Make available actions, current state, and consequences explicit.
 - Show badges when users need them to distinguish a state the product
@@ -47,5 +54,8 @@ Prefer existing design tokens, components, and layout patterns. Follow the same 
   explain prerequisites separately when users need help proceeding. Remove
   slogans, generic praise, and help text that repeats the label. Mention
   implementation details only when they affect a user's decision or action.
-- Verify that the page loads and its content and controls remain
-  visible and usable on desktop and mobile.
+- Verify that the page loads and its content and controls remain visible
+  and usable on desktop and mobile. Check that grouping, reading order,
+  and the meaning of each field remain clear when text wraps or available
+  space changes. Inspect the rendered interface for decorative separators
+  that substitute for layout.
