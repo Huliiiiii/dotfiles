@@ -5,6 +5,15 @@
   pkgs,
   ...
 }:
+let
+  rust = pkgs.fenix.complete.withComponents [
+    "cargo"
+    "clippy"
+    "rust-src"
+    "rustc"
+    "rustfmt"
+  ];
+in
 {
   home.username = "Huliiiiii";
   home.homeDirectory = "/home/Huliiiiii";
@@ -18,16 +27,31 @@
     nodejs
 
     # Rust
-    (fenix.complete.withComponents [
-      "cargo"
-      "clippy"
-      "rust-src"
-      "rustc"
-      "rustfmt"
-    ])
+    rust
     rust-analyzer-nightly
     cargo-expand
     # cargo-semver-checks
+
+    (stdenvNoCC.mkDerivation (finalAttrs: {
+      pname = "subrosa";
+      version = "0.3.0";
+      src = fetchurl {
+        url = "https://github.com/rebasedinc/subrosa/releases/download/subrosa-v${finalAttrs.version}/subrosa-x86_64-unknown-linux-gnu.tar.gz";
+        hash = "sha256-jB00qkHWFFEoniYYh4jdW5KQZenZPtDehvBX5Cc+fTc=";
+      };
+
+      nativeBuildInputs = [ autoPatchelfHook ];
+      buildInputs = [ stdenv.cc.cc.lib ];
+
+      installPhase = ''
+        runHook preInstall
+        install -Dm755 sr "$out/bin/sr"
+        install -Dm644 LICENSE "$out/share/licenses/subrosa/LICENSE"
+        runHook postInstall
+      '';
+
+      meta.mainProgram = "sr";
+    }))
 
     # Docker
     docker-language-server
@@ -112,6 +136,11 @@
           '';
       };
     };
+
+  xdg.configFile."subrosa/config.toml".text = ''
+    [toolchains]
+    nightly-${pkgs.fenix.complete.rustc-unwrapped.version} = "${rust}"
+  '';
 
   xdg.configFile."systemd/user/delta-ai-runner.service".force = true;
   systemd.user.services.delta-ai-runner = {

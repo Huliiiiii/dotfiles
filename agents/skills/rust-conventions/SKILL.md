@@ -8,8 +8,11 @@ metadata:
 - Match the project's existing module file layout when adding or changing
   modules, following its established convention for `foo.rs` with a `foo/`
   directory or `foo/mod.rs`.
-- Group out-of-line module declarations and their attributes at the top of
-  the parent file.
+- Group declarations for modules defined in separate files (`mod name;`)
+  at the start of the enclosing module, after its inner attributes and
+  module documentation and before imports. Keep each declaration's
+  documentation and attributes with it.
+  Place inline modules (`mod name { ... }`) according to their contents.
 - Within a module, keep each type definition adjacent to its directly related
   `impl` blocks. When several types share a file, organize them as repeated
   `type -> corresponding impls` groups.
