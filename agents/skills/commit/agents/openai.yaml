@@ -1,3 +1,3 @@
 interface:
   display_name: "Commit"
-  short_description: "Review changes and create selected Git commits"
+  short_description: "Follow your personal Git commit preferences and full workflow"

@@ -1,9 +1,9 @@
 ---
 name: commit
 description:
-  Review the target diff, propose commit messages, and create the selected Git
-  commits. Use when the user wants to commit changes. Pushing and pull request
-  creation are separate operations.
+  Always follow the user's personal Git commit preferences and full workflow.
+  Use to plan, split, create, or amend commits and to draft or revise messages.
+  This includes message-only requests and commits for pull requests.
 ---
 
 # Create commits
@@ -34,9 +34,18 @@ If the candidates describe only part of the change, revise the focus to capture
 the whole change. Preserve confirmed choices and regenerate the candidates from
 the corrected meaning.
 
-When the user needs to choose, present all commit message candidates together
-in the final reply of the turn and wait for their selection. Never include
-candidates in progress updates or use a question tool to request the choice.
+By default, ask the user to choose a message for each new commit and each
+amendment that changes the message. A request to commit or open a pull request
+does not authorize you to choose the message. Drafting or revising a message
+alone does not authorize any Git writes.
+
+Use a message the user has specified or approved without asking again. If the
+user delegates the choice or waives selection, follow that instruction. Skip
+selection when amending a commit without changing its message.
+
+For all remaining choices, present the candidates together in the final reply
+of the turn and wait for the user's selection. Never include candidates in
+progress updates or use a question tool to request the choice.
 
 State shared branch and working-tree information once. For multiple commits,
 give each commit a numbered heading that summarizes its change. For a single
@@ -46,7 +55,8 @@ Describe each commit's change in free-form prose before its table. Adapt the
 length and structure to the change. Include scope details only when needed to
 understand, split, or authorize the changes.
 
-For each commit, list three candidates in a two-column Markdown table.
+For each message still to be chosen, list three candidates in a two-column
+Markdown table.
 Put the option labels A, B, and C in the first column and the corresponding
 messages in inline code in the second. Clearly mark the recommended option
 and bold its label.
@@ -55,7 +65,8 @@ Write accurate, natural alternatives that express the same main change.
 Vary the wording, sentence structure, or perspective. Explain only tradeoffs
 that help the user choose.
 
-Obtain any missing commit authorization and reuse approved choices and scope.
+When asked to commit, obtain any missing authorization and reuse approved
+choices and scope.
 
 After authorization, create the commits and return their IDs and subjects.
 Rewrite existing commits only when explicitly requested.
