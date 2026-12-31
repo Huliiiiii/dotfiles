@@ -140,6 +140,20 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "code-review": {
+      "commit": "bfd1155ea9e5fb74a88d96662531346dcced44e5",
+      "computedHash": "caf25327fd2f37301b7454a30b2e00dc61f995cf30d45b54b75b2348118cb77d",
+      "skillPath": "code-review/SKILL.md",
+      "source": "thecuvii/skills",
+      "sourceType": "github"
+    },
+    "controls": {
+      "commit": "bfd1155ea9e5fb74a88d96662531346dcced44e5",
+      "computedHash": "ad72f082735b87251c0d5d649d54805ff9cc79d4021f13f82c40e520514aaa59",
+      "skillPath": "controls/SKILL.md",
+      "source": "thecuvii/skills",
+      "sourceType": "github"
+    },
     "emil-design-eng": {
       "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
       "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6",
@@ -245,6 +259,13 @@
       "source": "jakubkrehel/skills",
       "sourceType": "github"
     },
+    "typography": {
+      "commit": "bfd1155ea9e5fb74a88d96662531346dcced44e5",
+      "computedHash": "d9c22f85610ac09259adbc9f7af6c2b21b3c276127302a16d5ba01b6015951f8",
+      "skillPath": "typography/SKILL.md",
+      "source": "thecuvii/skills",
+      "sourceType": "github"
+    },
     "upskill": {
       "commit": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
       "computedHash": "4fbebf3823e52e1515645f560cad8ed16e3ad63fd8c741d771f1c5851f497cf7",
@@ -271,6 +292,13 @@
       "computedHash": "94391577833fb07e17f03dc4438645a0e3bc056c883083467e8f723cd04cb260",
       "skillPath": "plugins/ui-design/skills/web-component-design/SKILL.md",
       "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "wording": {
+      "commit": "bfd1155ea9e5fb74a88d96662531346dcced44e5",
+      "computedHash": "04ff51c0f4a3a02aa940b09e22c247b0d0e1b04afa2022e43fb60ca0b7cd0d8f",
+      "skillPath": "wording/SKILL.md",
+      "source": "thecuvii/skills",
       "sourceType": "github"
     },
     "write-swift": {

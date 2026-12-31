@@ -52,6 +52,9 @@ metadata:
   errors according to their domain semantics. Use opaque errors with context
   when production callers only propagate or display the cause. Provide specific
   types or fields when callers need distinct handling or structured diagnostics.
+- In a rustdoc `# Errors` section, use `Returns an error if ...` for a single
+  condition. For multiple independent conditions, use `Returns an error if:`
+  followed by a bulleted list with one condition per item.
 - In `Option::expect` and `Result::expect` messages, state the condition or
   invariant that should hold at the call site and explain why it implies `Some`
   or `Ok`.
