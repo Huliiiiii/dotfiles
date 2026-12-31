@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
@@ -36,6 +37,14 @@ RATES = {
 }
 
 ROLE = re.compile(r"roles/(coder|scout|researcher|reviewer|oracle|runner|writer|operator)\b")
+TRACE_MODES = {
+    "output_waste": "count exec text characters, results of at least 12000 characters and truncation markers",
+    "edit_followups": "classify edits by later command text in the same or next exec (shell exit 0). "
+    "Match common checks and reads or diffs that name edited paths. Categories may overlap. "
+    "Matches do not confirm coverage or success.",
+    "retry_loops": "count consecutive matching command failures with identical diagnostics as review candidates",
+    "compactions": "summarize direct compaction usage and available duration",
+}
 DIMENSIONS = (
     "role",
     "model",
@@ -52,7 +61,8 @@ DIMENSIONS = (
 def parse_args():
     parser = argparse.ArgumentParser(
         description=__doc__,
-        epilog="Credits use Standard rates for known models only. Included plan usage and actual charges are unknown. "
+        epilog="Standard credits use known model rates only. Adjusted credits divide only the "
+        "GPT-6.3 Astra portion by 3. Included plan usage and actual charges are unknown. "
         "Child roles are inferred from the role guides loaded by each thread.",
     )
     parser.add_argument("--codex-home", type=Path, default=os.getenv("CODEX_HOME", "~/.codex"))
@@ -78,6 +88,13 @@ def parse_args():
     mode.add_argument(
         "--delegation", action="store_true", help="child usage by direct parent and child role"
     )
+    mode.add_argument(
+        "--handoffs",
+        action="store_true",
+        help="review child turns completed in the window with at most 2 direct functions.exec "
+        "calls across models or fewer than 5 on the same model. Excludes descendants' calls. "
+        "The first task in a thread is counted as a spawn, later tasks as follow-ups.",
+    )
     parser.add_argument(
         "--group-by",
         nargs="+",
@@ -86,9 +103,16 @@ def parse_args():
         help="group usage by one or more fields: " + ", ".join(DIMENSIONS),
     )
     parser.add_argument("--json", action="store_true", help="print machine-readable results")
+    for name, help_text in TRACE_MODES.items():
+        parser.add_argument("--" + name.replace("_", "-"), action="store_true", help=help_text)
     args = parser.parse_args()
+    args.traces = any(getattr(args, key) for key in TRACE_MODES)
+    if args.traces and (args.group_by or args.reuse or args.delegation or args.handoffs):
+        parser.error("trace reports cannot be combined with grouping or other report modes")
     if args.reuse and args.group_by:
         parser.error("--reuse groups results by role and does not support --group-by")
+    if args.handoffs and args.group_by:
+        parser.error("--handoffs reports individual child turns and does not support --group-by")
     if args.end and not args.start:
         parser.error("--end requires --start")
     try:
@@ -133,20 +157,39 @@ def rollouts(home, start):
                     yield path
 
 
+def rollout_events(path, warnings):
+    opener = zstd.open if path.suffix == ".zst" else open
+    with opener(path, "rb") as stream:
+        for line in stream:
+            try:
+                yield json.loads(line)
+            except json.JSONDecodeError:
+                warnings["malformed lines"] += 1
+                yield None
+
+
+def inferred_role(command):
+    match = ROLE.search(command)
+    if not match:
+        return None
+    # Code reviewers sometimes load the writing guides too.
+    if (
+        match[1] == "reviewer"
+        and "writing-review" in command
+        and "software-engineering" not in command
+    ):
+        return "writing-review"
+    return match[1]
+
+
 def read_rollout(path, start, end, warnings):
     meta = None
     role = None
     efforts = {}
     records = []
     has_token_count = False
-    opener = zstd.open if path.suffix == ".zst" else open
-    with opener(path, "rb") as stream:
-        for line in stream:
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                warnings["malformed lines"] += 1
-                continue
+    for event in rollout_events(path, warnings):
+        if event is not None:
             payload = event["payload"]
             match event["type"]:
                 case "session_meta" if meta is None:
@@ -159,15 +202,7 @@ def read_rollout(path, start, end, warnings):
                     payload.get("type") == "custom_tool_call" and payload.get("name") == "exec"
                 ):
                     command = payload["input"]
-                    if not role and (match := ROLE.search(command)):
-                        role = match[1]
-                        # Code reviewers sometimes load the writing guides too.
-                        if (
-                            role == "reviewer"
-                            and "writing-review" in command
-                            and "software-engineering" not in command
-                        ):
-                            role = "writing-review"
+                    role = role or inferred_role(command)
                 case "token_usage_record":
                     timestamp = datetime.fromisoformat(event["timestamp"]).timestamp()
                     if start <= timestamp < end:
@@ -214,7 +249,7 @@ def read_rollout(path, start, end, warnings):
 def summarize(records):
     threads = defaultdict(set)
     tokens = Counter(uncached=0, cached=0, output=0, total=0)
-    credits = 0
+    credits = adjusted = 0
     unpriced = 0
     for record in records:
         threads[record["thread_id"]].add((record["root_turn_id"], record["turn_id"]))
@@ -228,7 +263,9 @@ def summarize(records):
         model = record["model"]
         if model in RATES:
             input_rate, cached_rate, output_rate = RATES[model]
-            credits += uncached * input_rate + cached * cached_rate + output * output_rate
+            cost = uncached * input_rate + cached * cached_rate + output * output_rate
+            credits += cost
+            adjusted += cost / 3 if model == "gpt-6.3-astra" else cost
         else:
             unpriced += 1
     return {
@@ -237,6 +274,7 @@ def summarize(records):
         "requests": len(records),
         **tokens,
         "standard_credits": credits / 1_000_000 if len(records) > unpriced else None,
+        "adjusted_credits": adjusted / 1_000_000 if len(records) > unpriced else None,
         "unpriced": unpriced,
     }
 
@@ -261,14 +299,418 @@ def reuse(records):
     }
 
 
+def completed_handoffs(path, start, end, warnings, models):
+    thread = parent = turn = None
+    first_task = True
+    for event in rollout_events(path, warnings):
+        if event is None:
+            # A damaged line could be a missing exec or a turn boundary.
+            turn = None
+            continue
+        payload = event["payload"]
+        kind = event["type"]
+        if kind == "session_meta" and not thread:
+            if datetime.fromisoformat(event["timestamp"]).timestamp() >= end:
+                return
+            thread = payload["id"]
+            source = payload.get("source")
+            if isinstance(source, dict):
+                spawn = source.get("subagent", {}).get("thread_spawn", {})
+                parent = spawn.get("parent_thread_id")
+            continue
+        if kind == "token_usage_record" and thread and payload.get("thread_id") == thread:
+            # Parent requests can precede the window. Ignore inherited responses.
+            response_turn = payload.get("turn_id")
+            models[thread, response_turn].add(payload.get("model") or None)
+            if turn and turn == response_turn:
+                has_response = True
+            continue
+        if not parent:
+            continue
+
+        item = payload.get("type")
+        if kind == "event_msg" and item == "task_started":
+            attribution = payload.get("turn_attribution") or {}
+            turn = payload.get("turn_id")
+            parent_turn = attribution.get("parent_turn_id")
+            handoff = "spawn" if first_task else "followup"
+            first_task = False
+            has_response = False
+            batches = 0
+            calls = set()
+            outputs = set()
+            delegated = False
+            ran_command = False
+        elif turn and kind == "response_item":
+            name = payload.get("name")
+            if item == "custom_tool_call":
+                calls.add(payload.get("call_id") if name else None)
+                batches += name == "exec"
+            elif item == "custom_tool_call_output":
+                outputs.add(payload.get("call_id"))
+            elif item == "function_call" and name in ("spawn_agent", "followup_task"):
+                delegated = True
+        elif turn and kind == "event_msg" and item == "item_completed":
+            ran_command |= payload["item"].get("type") == "CommandExecution"
+        elif kind == "event_msg" and item == "turn_aborted":
+            turn = None
+        elif turn and kind == "event_msg" and item == "task_complete":
+            completed = datetime.fromisoformat(event["timestamp"]).timestamp()
+            if start <= completed < end:
+                if (
+                    not parent_turn
+                    or not has_response
+                    or turn != payload.get("turn_id")
+                    or calls != outputs
+                    or None in calls
+                    or (ran_command and not batches)
+                ):
+                    warnings["incomplete handoff records excluded"] += 1
+                else:
+                    yield {
+                        "handoff": handoff,
+                        "exec_batches": batches,
+                        "delegated": delegated,
+                        "parent_thread_id": parent,
+                        "parent_turn_id": parent_turn,
+                        "thread_id": thread,
+                        "turn_id": turn,
+                    }
+            turn = None
+
+
+def handoff_candidates(paths, start, end, warnings):
+    models = defaultdict(set)
+    turns = {}
+    for path in paths:
+        for row in completed_handoffs(path, start, end, warnings, models):
+            key = row["thread_id"], row["turn_id"]
+            if turns.setdefault(key, row) != row:
+                turns[key] = None
+
+    rows = []
+    for key, row in turns.items():
+        if not row:
+            warnings["conflicting handoff records excluded"] += 1
+            continue
+        parent = row["parent_thread_id"], row["parent_turn_id"]
+        if any(len(models[k]) != 1 or None in models[k] for k in (parent, key)):
+            warnings["handoffs without unambiguous parent and child models excluded"] += 1
+            continue
+        (parent_model,) = models[parent]
+        (model,) = models[key]
+        limit = 4 if model == parent_model else 2
+        if row["exec_batches"] <= limit:
+            rows.append({**row, "parent_model": parent_model, "model": model})
+    rows.sort(key=lambda row: (row["parent_turn_id"], row["turn_id"]))
+    return rows
+
+
+def command_script(item):
+    command = item["command"]
+    return command[-1] if command[1:2] in (["-lc"], ["-c"]) else shlex.join(command)
+
+
+def command_checks(item, paths):
+    checks = set()
+    if item.get("exit_code") != 0:
+        return checks
+    script = command_script(item)
+    cwd = item["cwd"]
+    if cwd.startswith("file:"):
+        cwd = Path.from_uri(cwd)
+    for part in re.split(r"[;\n|&]+", script):
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            continue
+        if not words:
+            continue
+        tool = os.path.basename(words[0])
+        if tool in {"cat", "sed", "head", "tail", "rg", "grep", "nl", "awk", "bat"}:
+            check = "read"
+        elif words[:2] == ["git", "diff"] or tool == "diff":
+            check = "diff"
+            if "--check" in words:
+                checks.add("verify")
+        else:
+            if (
+                tool in {"pytest", "ruff", "tsc", "clippy-driver", "oxlint"}
+                or tool in {"python", "python3"}
+                and {"pytest", "unittest", "py_compile"} & set(words)
+                or tool in {"cargo", "npm", "pnpm", "bun", "yarn", "go", "make", "just"}
+                and {"test", "check", "clippy", "lint", "build", "typecheck"} & set(words)
+            ):
+                checks.add("verify")
+            continue
+        if any(os.path.normpath(os.path.join(cwd, arg)) in paths for arg in words[1:]):
+            checks.add(check)
+    return checks
+
+
+def failure_signature(item):
+    code = item.get("exit_code")
+    diagnostic = (item.get("aggregated_output") or "").strip()
+    if not code or not diagnostic or not item.get("cwd") or not item.get("command"):
+        return None
+    script = command_script(item)
+    if code == 1 and re.match(r"\s*(?:\S*/)?(?:rg|grep|diff|test|git diff|git grep)\b", script):
+        return None
+    return item["cwd"], item["command"], code, diagnostic
+
+
+def output_counts(output):
+    text = output if isinstance(output, str) else "".join(block.get("text", "") for block in output)
+    if text.startswith(("Script completed", "Script running", "Script failed")):
+        text = text.split("Output:\n", 1)[-1]
+    size = len(text)
+    truncated = re.search(
+        r"Warning: truncated output \(original token count:|\d+ (?:tokens|chars|characters) truncated",
+        text,
+    )
+    return {
+        "exec_results": 1,
+        "characters": size,
+        "at_least_12000": int(size >= 12000),
+        "large_characters": size if size >= 12000 else 0,
+        "truncated": int(bool(truncated)),
+    }
+
+
+def trace_events(path, start, end, warnings, args):
+    thread = turn = batch = previous_failure = pending = None
+    role = fallback = None
+    own_turns = set()
+    role_hints = {}
+    rows = []
+    responses = {}
+    edits = []
+    previous_edits = []
+    for event in rollout_events(path, warnings):
+        if event is None:
+            turn = batch = previous_failure = pending = None
+            continue
+        payload = event["payload"]
+        kind = event["type"]
+        item_type = payload.get("type")
+        timestamp = datetime.fromisoformat(event["timestamp"]).timestamp()
+        if kind == "session_meta" and thread is None:
+            if timestamp >= end:
+                return None, [], own_turns
+            thread = payload["id"]
+            source = payload.get("source")
+            agent = source.get("subagent", {}) if isinstance(source, dict) else {}
+            role = None if agent.get("thread_spawn") else "unknown" if agent else "main"
+            fallback = agent.get("thread_spawn", {}).get("agent_role") or "unknown"
+        if not thread:
+            continue
+        if (kind == "token_usage_record" or item_type == "item_completed") and payload.get(
+            "thread_id"
+        ) == thread:
+            own_turns.add(payload.get("turn_id"))
+        if kind == "event_msg" and item_type in ("task_started", "task_complete", "turn_aborted"):
+            turn = payload.get("turn_id") if item_type == "task_started" else None
+            batch = previous_failure = pending = None
+            edits = []
+            previous_edits = []
+        elif (
+            args.compactions and kind == "token_usage_record" and payload.get("thread_id") == thread
+        ):
+            if payload.get("response_id"):
+                responses[payload["response_id"]] = payload
+        elif args.compactions and kind == "compacted":
+            response = payload.get("compaction_response_id")
+            pending = None
+            if start <= timestamp < end:
+                if not response:
+                    warnings["compacted records without response ID excluded"] += 1
+                    continue
+                usage = responses.get(response)
+                if usage and turn and usage["turn_id"] != turn:
+                    usage = None
+                pending = {"usage": usage, "duration_ms": None, "timestamp": timestamp}
+                rows.append(("compactions", response, pending))
+        elif (
+            turn
+            and kind == "response_item"
+            and item_type == "custom_tool_call"
+            and payload.get("name") == "exec"
+        ):
+            if (
+                not role
+                and turn not in role_hints
+                and (hint := inferred_role(payload.get("input", "")))
+            ):
+                role_hints[turn] = hint
+            batch = payload.get("call_id")
+            previous_edits, edits = edits, []
+            for _, counts in previous_edits:
+                counts["has_next_batch"] = 1
+        elif (
+            turn
+            and kind == "response_item"
+            and item_type == "custom_tool_call_output"
+            and batch
+            and payload.get("call_id") == batch
+        ):
+            if args.output_waste and start <= timestamp < end:
+                output = payload.get("output")
+                if output is None:
+                    warnings["exec results without output excluded"] += 1
+                else:
+                    rows.append(("output_waste", (turn, batch), output_counts(output)))
+            batch = None
+        elif (
+            kind == "event_msg"
+            and item_type == "item_completed"
+            and payload.get("thread_id", thread) == thread
+        ):
+            item = payload["item"]
+            if item["type"] == "ContextCompaction" and pending:
+                begin = payload.get("started_at_ms")
+                finish = payload.get("completed_at_ms")
+                if (
+                    begin is not None
+                    and finish is not None
+                    and begin <= round(pending["timestamp"] * 1000) <= finish
+                    and payload.get("turn_id") == turn
+                ):
+                    pending["duration_ms"] = finish - begin
+                pending = None
+            if not turn or payload.get("turn_id", turn) != turn:
+                continue
+            key = (thread, turn, item.get("id") or event["timestamp"])
+            if item["type"] == "FileChange" and item.get("status") == "completed":
+                previous_failure = None
+                if args.edit_followups and start <= timestamp < end:
+                    paths = set(item["changes"])
+                    paths.update(
+                        change["move_path"]
+                        for change in item["changes"].values()
+                        if change.get("move_path")
+                    )
+                    counts = {
+                        "edits": 1,
+                        "in_exec": int(bool(batch)),
+                        "same_batch": 0,
+                        "has_next_batch": 0,
+                        "next_batch": 0,
+                        "next_read": 0,
+                        "next_diff": 0,
+                        "next_verify": 0,
+                    }
+                    if batch:
+                        edits.append((paths, counts))
+                    rows.append(("edit_followups", key, counts))
+            elif item["type"] == "CommandExecution":
+                if args.retry_loops:
+                    failure = failure_signature(item)
+                    if failure and start <= timestamp < end:
+                        rows.append(
+                            (
+                                "retry_loops",
+                                key,
+                                {
+                                    "failures_with_diagnostics": 1,
+                                    "repeat_candidates": int(failure == previous_failure),
+                                },
+                            )
+                        )
+                    previous_failure = failure
+                if batch and args.edit_followups:
+                    for paths, counts in edits:
+                        if command_checks(item, paths):
+                            counts["same_batch"] = 1
+                    for paths, counts in previous_edits:
+                        for check in command_checks(item, paths):
+                            counts["next_" + check] = 1
+                            counts["next_batch"] = 1
+    if not role:
+        role = next(
+            (hint for key, hint in role_hints.items() if not own_turns or key in own_turns),
+            fallback,
+        )
+    return role, rows, own_turns
+
+
+def trace_totals(name, rows):
+    if name == "compactions":
+        usage = [row["usage"] for row in rows if row["usage"]]
+        durations = [row["duration_ms"] for row in rows if row["duration_ms"] is not None]
+        return {
+            "compactions": len(rows),
+            "missing_usage": len(rows) - len(usage),
+            "missing_duration": len(rows) - len(durations),
+            "duration_ms": sum(durations) if durations else None,
+            **summarize(usage),
+        }
+    total = Counter()
+    for row in rows:
+        total.update(row)
+    return total
+
+
+def trace_report(paths, start, end, warnings, args):
+    sections = {name: {} for name in TRACE_MODES if getattr(args, name)}
+    unconfirmed = set()
+    for path in paths:
+        role, rows, own_turns = trace_events(path, start, end, warnings, args)
+        for name, key, counts in rows:
+            if key in sections[name]:
+                warnings[f"duplicate {name} records ignored"] += 1
+                if name != "output_waste" or key not in unconfirmed or key[0] not in own_turns:
+                    continue
+                unconfirmed.remove(key)
+            elif name == "output_waste" and key[0] not in own_turns:
+                unconfirmed.add(key)
+            sections[name][key] = (role, counts)
+
+    result = {}
+    for name, events in sections.items():
+        groups = defaultdict(list)
+        for role, counts in events.values():
+            groups[role].append(counts)
+
+        result[name] = {
+            "rows": [
+                {"role": role, **trace_totals(name, rows)} for role, rows in sorted(groups.items())
+            ],
+            "total": trace_totals(name, [counts for _, counts in events.values()]),
+        }
+        if name == "retry_loops":
+            result[name]["candidates"] = [
+                {"thread_id": thread, "turn_id": turn, "item_id": item_id}
+                for (thread, turn, item_id), (_, counts) in events.items()
+                if counts["repeat_candidates"]
+            ]
+    return result
+
+
 def report(args):
     warnings = Counter()
+    start, end = args.start.timestamp(), args.end.timestamp()
+    paths = rollouts(args.codex_home.expanduser(), start)
+    if args.traces:
+        return {
+            "start": args.start.isoformat(),
+            "end_exclusive": args.end.isoformat(),
+            **trace_report(paths, start, end, warnings, args),
+            "warnings": warnings,
+        }
+    if args.handoffs:
+        rows = handoff_candidates(paths, start, end, warnings)
+        return {
+            "start": args.start.isoformat(),
+            "end_exclusive": args.end.isoformat(),
+            "rows": rows,
+            "total": {"candidates": len(rows)},
+            "warnings": warnings,
+        }
     seen = set()
     roles = {}
     groups = defaultdict(list)
-    start, end = args.start.timestamp(), args.end.timestamp()
     records = []
-    for path in rollouts(args.codex_home.expanduser(), start):
+    for path in paths:
         for record in read_rollout(path, start, end, warnings):
             response = record.get("response_id")
             if not response:
@@ -310,6 +752,29 @@ def display(value):
     return str(value)
 
 
+def print_table(result, handoffs=False, trace=False):
+    rows = result["rows"]
+    if handoffs:
+        print(
+            f"{len(rows)} review candidates. Direct functions.exec calls only. "
+            "Descendants' calls are excluded. No savings inferred."
+        )
+    if rows:
+        columns = list(rows[0])
+        if not handoffs:
+            rows.append({columns[0]: "TOTAL", **result["total"]})
+        table = [columns] + [[display(row.get(key, "")) for key in columns] for row in rows]
+        widths = [max(map(len, column)) for column in zip(*table)]
+        for line in table:
+            print("  ".join(value.rjust(width) for value, width in zip(line, widths)))
+        if "standard_credits" in result["total"]:
+            print(
+                "Standard credits are estimates for priced requests only, independent of subscription allowances. Adjusted credits divide GPT-6.3 Astra by three."
+            )
+    elif not handoffs:
+        print("No matching events." if trace else "No matching token_usage_record events.")
+
+
 def main():
     args = parse_args()
     try:
@@ -321,20 +786,15 @@ def main():
         return
 
     print(f"[{result['start']}, {result['end_exclusive']})")
-    rows = result["rows"]
-    if rows:
-        columns = list(rows[0])
-        rows.append({columns[0]: "TOTAL", **result["total"]})
-        table = [columns] + [[display(row.get(key, "")) for key in columns] for row in rows]
-        widths = [max(map(len, column)) for column in zip(*table)]
-        for line in table:
-            print("  ".join(value.rjust(width) for value, width in zip(line, widths)))
-        if not args.reuse:
-            print(
-                "Standard credits are estimates for priced requests only, independent of subscription allowances."
-            )
+    if args.traces:
+        for name in TRACE_MODES:
+            if name in result:
+                print(name)
+                print_table(result[name], trace=True)
+                for candidate in result[name].get("candidates", []):
+                    print("  ".join(f"{key}={value}" for key, value in candidate.items()))
     else:
-        print("No matching token_usage_record events.")
+        print_table(result, args.handoffs)
     for warning, count in result["warnings"].items():
         print(f"{warning}: {count}", file=sys.stderr)
 
