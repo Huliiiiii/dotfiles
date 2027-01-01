@@ -17,3 +17,6 @@ pnpm.fish
 
 yazi/state
 yazi/vfs.toml
+
+/output/
+__pycache__/

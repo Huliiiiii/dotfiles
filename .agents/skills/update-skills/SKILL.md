@@ -1,6 +1,6 @@
 ---
 name: update-skills
-description: 审核当前 dotfiles 工作区的技能，审查上游更新后同步技能文件与锁文件。用于检查已安装技能的安全性，或更新 agents/skills-lock.json 中锁定的第三方技能。
+description: 审计 dotfiles 已安装技能，或更新锁定的第三方技能及锁文件。
 ---
 
 # 审核与更新工作区技能

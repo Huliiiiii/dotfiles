@@ -1,6 +1,6 @@
 ---
 name: review-pr
-description: Check out a pull request's source branch and review its changes against its actual target branch. Use when asked to review a pull request by URL or number.
+description: Review a pull request by URL or number against its actual base.
 ---
 
 # Review a pull request

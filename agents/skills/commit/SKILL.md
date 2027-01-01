@@ -1,9 +1,6 @@
 ---
 name: commit
-description:
-  Always follow the user's personal Git commit preferences and full workflow.
-  Use to plan, split, create, or amend commits and to draft or revise messages.
-  This includes message-only requests and commits for pull requests.
+description: Always apply the user's full Git workflow and preferences to commit planning, splits, creation, amendments, PR commits and message-only requests.
 ---
 
 # Create commits

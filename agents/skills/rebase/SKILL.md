@@ -1,10 +1,6 @@
 ---
 name: rebase
-description:
-  Rebase the current branch onto a target branch, defaulting to the appropriate
-  origin or upstream HEAD. Analyze both diffs to preserve branch intent and
-  carry relevant target changes into refactored or newly added code, including
-  changes Git merges without conflicts.
+description: Rebase the current branch and resolve conflicts.
 ---
 
 # Rebase

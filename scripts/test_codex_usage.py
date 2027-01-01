@@ -129,6 +129,185 @@ class HandoffCandidates(unittest.TestCase):
         self.assertEqual(self.candidates(), [])
 
 
+class ParentRechecks(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        (self.home / "sessions").mkdir()
+        self.logs = {}
+        self.start("parent")
+        self.start("worker", "parent")
+
+    def event(self, thread, kind, second=0, **payload):
+        self.logs.setdefault(thread, []).append(
+            {"timestamp": f"2026-01-01T00:00:{second:02d}Z", "type": kind, "payload": payload}
+        )
+
+    def start(self, thread, parent=None, turn="t"):
+        if thread not in self.logs:
+            source = {"subagent": {"thread_spawn": {"parent_thread_id": parent}}}
+            self.event(thread, "session_meta", id=thread, source=source, cwd="/work")
+        self.event(thread, "event_msg", type="task_started", turn_id=turn)
+
+    def usage(self, thread, second, key, turn="t", root="r", model="gpt-6.3-astra"):
+        self.event(
+            thread,
+            "token_usage_record",
+            second,
+            thread_id=thread,
+            turn_id=turn,
+            root_turn_id=root,
+            model=model,
+            response_id=key,
+            usage={
+                "input_tokens": 11000,
+                "cached_input_tokens": 1000,
+                "output_tokens": 1000,
+                "total_tokens": 12000,
+            },
+        )
+
+    def action(self, thread, second, **item):
+        self.event(thread, "event_msg", second, type="item_completed", thread_id=thread, item=item)
+
+    def command(self, thread, second, command, code=0, cwd="file:///work"):
+        self.action(
+            thread,
+            second,
+            type="CommandExecution",
+            cwd=cwd,
+            command=["bash", "-lc", command],
+            exit_code=code,
+        )
+
+    def request(self, thread, second, key, command, *, usage_first=False, **kwargs):
+        self.event(
+            thread, "response_item", second, type="custom_tool_call", name="exec", call_id=key
+        )
+        if usage_first:
+            self.usage(thread, second, key, **kwargs)
+        self.command(thread, second, command)
+        if not usage_first:
+            self.usage(thread, second, key, **kwargs)
+        self.event(thread, "response_item", second, type="custom_tool_call_output", call_id=key)
+
+    def report(self, *args):
+        for thread, events in self.logs.items():
+            path = self.home / "sessions" / (thread + ".jsonl")
+            path.write_text("".join(json.dumps(event) + "\n" for event in events))
+        archive = self.home / "archived_sessions"
+        archive.mkdir()
+        for thread in ("parent", "worker"):
+            path = self.home / "sessions" / (thread + ".jsonl")
+            (archive / (thread + ".jsonl.zst")).write_bytes(zstd.compress(path.read_bytes()))
+            if thread == "worker":
+                path.unlink()
+        return json.loads(
+            subprocess.check_output(
+                [
+                    sys.executable,
+                    "-B",
+                    Path(__file__).with_name("codex-usage"),
+                    "--codex-home",
+                    self.home,
+                    "--parent-rechecks",
+                    "--json",
+                    "--start",
+                    "2026-01-01T00:00:10Z",
+                    "--end",
+                    "2026-01-01T00:00:40Z",
+                    *args,
+                ]
+            )
+        )
+
+    def test_request_cost_is_counted_once_across_children_and_categories(self):
+        for thread in ("worker", "other"):
+            if thread == "other":
+                self.start(thread, "parent")
+            self.usage(thread, 2, thread)
+            self.action(thread, 3, type="FileChange", status="completed", changes={"src/x": {}})
+            self.event(thread, "event_msg", 15, type="task_complete", turn_id="t")
+        self.request("parent", 9, "outside", "cat src/x")
+        self.request("parent", 10, "diff", "git diff -- src/{x,y}; sed -n '1p;4p' ./src/x")
+        self.request("parent", 16, "mixed", "cd src && cat x; pwd", usage_first=True)
+        self.usage("parent", 18, "text")
+        self.request("parent", 40, "end", "cat src/x")
+        result = self.report()
+        self.assertEqual([row["requests"] for row in result["rows"]], [2, 2])
+        total = result["total"]
+        self.assertEqual(total["parent_requests"], 3)
+        self.assertAlmostEqual(total["request_pct"], 200 / 3)
+        self.assertEqual((total["candidate_only"], total["mixed"]), (1, 1))
+        self.assertEqual(
+            (total["uncached"], total["cached"], total["output"], total["total"]),
+            (20000, 2000, 2000, 24000),
+        )
+        self.assertAlmostEqual(total["standard_credits"], 6.02)
+        self.assertAlmostEqual(total["adjusted_api_usd"], 6.02 / 75)
+        self.assertEqual(
+            [(row["purpose"], row["total"]) for row in result["by_purpose"]],
+            [("candidate_only", 12000), ("mixed", 12000)],
+        )
+        diff, mixed = result["candidates"]
+        self.assertEqual((diff["response_id"], mixed["response_id"]), ("diff", "mixed"))
+        self.assertCountEqual(
+            [(h["category"], h["before_completion"]) for h in diff["matches"]],
+            [("read_after_edit", True), ("diff_after_edit", True)] * 2,
+        )
+        self.assertFalse(mixed["matches"][0]["before_completion"])
+        self.assertNotIn("/work", json.dumps(result))
+
+    def test_nested_followup_repeats_only_successful_checks_and_identical_searches(self):
+        self.start("nested", "worker")
+        self.usage("nested", 3, "initial")
+        self.command("nested", 4, "cargo test", 1)
+        self.command("nested", 5, "cargo check", cwd="/other")
+        self.event("nested", "event_msg", 6, type="task_complete", turn_id="t")
+        self.start("nested", "worker", turn="again")
+        self.usage("nested", 11, "nested", turn="again")
+        self.command("nested", 12, "cargo clippy")
+        self.command("nested", 13, "rg 'private phrase' src")
+        self.command("nested", 15, "pytest")
+        self.request("parent", 17, "indirect", "pytest")
+        self.request("worker", 10, "early", "cargo clippy")
+        self.request("worker", 14, "failed", "cargo test")
+        self.request("worker", 15, "elsewhere", "cargo check")
+        self.request(
+            "worker", 16, "matched", 'cargo clippy; rg "private phrase" src', model="unknown"
+        )
+        self.request("worker", 17, "different", 'rg "private phrase" tests')
+        result = self.report("--group-by", "model")
+        self.assertEqual([row["response_id"] for row in result["candidates"]], ["matched"])
+        self.assertCountEqual(
+            [hit["category"] for hit in result["candidates"][0]["matches"]],
+            ["repeat_verify", "repeat_read"],
+        )
+        self.assertIsNone(result["total"]["adjusted_api_usd"])
+        self.assertEqual(result["total"]["unpriced"], 1)
+        self.assertNotIn("private phrase", json.dumps(result))
+
+    def test_unattributed_commands_inherited_usage_and_other_roots_are_excluded(self):
+        self.usage("worker", 1, "worker")
+        self.command("worker", 2, "cargo check")
+        self.command("parent", 11, "cargo check")
+        self.usage("parent", 12, "adjacent")
+        self.event(
+            "parent", "response_item", 13, type="custom_tool_call", name="exec", call_id="broken"
+        )
+        self.command("parent", 13, "cargo check")
+        self.usage("parent", 14, "first")
+        self.usage("parent", 15, "second")
+        self.event("parent", "response_item", 16, type="custom_tool_call_output", call_id="broken")
+        self.start("parent", turn="next")
+        self.request("parent", 17, "unrelated", "cargo check", turn="next", root="new")
+        self.logs["worker"].extend(self.logs["parent"][1:])
+        result = self.report()
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["total"]["parent_requests"], 3)
+
+
 class TraceReports(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

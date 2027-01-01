@@ -1,6 +1,6 @@
 ---
 name: rust-conventions
-description: Read this skill in full before writing, editing, or reviewing Rust code, including tests, short snippets, and suggested fixes in replies.
+description: Read in full before writing or reviewing Rust, including tests, snippets and fixes in replies.
 metadata:
   short-description: Personal Rust conventions
 ---

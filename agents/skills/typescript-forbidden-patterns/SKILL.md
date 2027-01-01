@@ -1,9 +1,6 @@
 ---
 name: typescript-forbidden-patterns
-description:
-  Enforce repository-specific forbidden patterns and required replacements when
-  writing or changing TypeScript/TSX code, or when performing a TypeScript/TSX
-  code review.
+description: Apply project restrictions when writing, editing or reviewing TypeScript/TSX.
 ---
 
 # TypeScript Forbidden Patterns

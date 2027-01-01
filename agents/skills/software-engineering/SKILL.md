@@ -1,6 +1,6 @@
 ---
 name: software-engineering
-description: 通用软件工程指导，用于软件设计、实现、重构、代码审查和工程报告。
+description: 软件设计、实现、重构、审查和工程报告。
 ---
 
 # Software Engineering

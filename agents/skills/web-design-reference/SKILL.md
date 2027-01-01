@@ -1,8 +1,6 @@
 ---
 name: web-design-reference
-description:
-  Reference rules for frontend and web design tasks that avoid generic,
-  overbuilt layouts.
+description: 前端界面设计与实现。
 ---
 
 # Web Design

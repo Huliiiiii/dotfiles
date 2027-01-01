@@ -1,6 +1,6 @@
 ---
 name: writing-guide
-description: 供 root 撰写用户答复、Writer 撰写或改写文档与注释、独立文字审查者审稿。内部工作回报无需加载，代码命名直接读 references/naming.md。
+description: 用户答复、文档和注释的写作与审查。命名只读 references/naming.md。
 ---
 
 # 写作指导

@@ -1,9 +1,6 @@
 ---
 name: create-pr
-description:
-  Commit pending changes for the task, push the source branch, and open a pull
-  request. Default to an empty body or only necessary
-  issue-closing references.
+description: Commit, push and open a pull request.
 ---
 
 # Create a pull request
